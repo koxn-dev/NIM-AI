@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0d12">
+<meta http-equiv="Content-Security-Policy" content="
+  default-src 'self';
+  connect-src 'self' https://integrate.api.nvidia.com https://api.nvidia.com https:;
+  script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net;
+  style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;
+  img-src 'self' data: blob: https:;
+  font-src 'self' data: https://cdn.jsdelivr.net;
+  worker-src 'self' blob:;
+">
+<title>NIM Studio</title>
+<link id="manifest" rel="manifest">
+<style>
+/* ================= Design tokens ================= */
+:root{
+  --font:Inter,"SF Pro Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --bg:#0b0d12;--surface:#11141b;--surface-2:#171b24;--surface-3:#202632;
+  --text:#edf1f7;--muted:#9aa6b8;--faint:#69768a;--border:#29313f;
+  --accent:#8b7cff;--accent-2:#aa9fff;--accent-soft:rgba(139,124,255,.14);
+  --success:#42d392;--danger:#ff6b7a;--warning:#f6c86b;
+  --user:#20283a;--assistant:transparent;
+  --shadow:0 16px 50px rgba(0,0,0,.34);--shadow-sm:0 4px 16px rgba(0,0,0,.2);
+  --r-sm:8px;--r:13px;--r-lg:20px;--sidebar:272px;--settings:324px;
+  --header:64px;--ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;--normal:240ms;
+}
+html[data-theme="light"]{
+  --bg:#f6f7fb;--surface:#fff;--surface-2:#f0f2f7;--surface-3:#e7eaf2;
+  --text:#18202e;--muted:#596579;--faint:#7a8596;--border:#dce1eb;
+  --accent:#6553dc;--accent-2:#5343c4;--accent-soft:rgba(101,83,220,.1);
+  --user:#ece9ff;--assistant:transparent;
+  --shadow:0 16px 50px rgba(28,35,55,.14);--shadow-sm:0 4px 16px rgba(28,35,55,.08);
+}
+@media(prefers-color-scheme:light){
+  html:not([data-theme]){--bg:#f6f7fb;--surface:#fff;--surface-2:#f0f2f7;
+  --surface-3:#e7eaf2;--text:#18202e;--muted:#596579;--faint:#7a8596;
+  --border:#dce1eb;--accent:#6553dc;--accent-2:#5343c4;
+  --accent-soft:rgba(101,83,220,.1);--user:#ece9ff;
+  --shadow:0 16px 50px rgba(28,35,55,.14);--shadow-sm:0 4px 16px rgba(28,35,55,.08)}
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.55 var(--font);background:var(--bg);color:var(--text);overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+a{color:var(--accent-2)}
+::selection{background:var(--accent);color:white}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:20px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.hidden{display:none!important}
+.icon{width:18px;height:18px;display:inline-grid;place-items:center;flex:none}
+.btn,.icon-btn,.chip{border:1px solid var(--border);background:var(--surface);border-radius:10px;transition:background var(--fast),border var(--fast),transform var(--fast)}
+.btn{padding:9px 13px;display:inline-flex;gap:7px;align-items:center;justify-content:center;font-weight:600}
+.btn:hover,.icon-btn:hover{background:var(--surface-2);border-color:var(--faint)}
+.btn:active,.icon-btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:white;box-shadow:0 5px 18px var(--accent-soft)}
+.btn.primary:hover{background:var(--accent-2)}
+.btn.danger{color:var(--danger)}
+.icon-btn{width:38px;height:38px;display:inline-grid;place-items:center;padding:0;background:transparent}
+.field{display:grid;gap:7px;margin-bottom:16px}
+.field>label,.label{font-size:12px;font-weight:650;color:var(--muted);letter-spacing:.02em}
+.input,textarea,select{width:100%;border:1px solid var(--border);background:var(--surface-2);border-radius:10px;padding:10px 11px;outline:none;transition:border var(--fast),box-shadow var(--fast)}
+.input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+textarea{resize:vertical}
+.hint{font-size:11px;color:var(--muted)}
+.warn{padding:10px 12px;border:1px solid color-mix(in srgb,var(--warning) 45%,transparent);background:color-mix(in srgb,var(--warning) 9%,transparent);border-radius:10px;font-size:12px;color:var(--muted)}
+.divider{height:1px;background:var(--border);margin:18px 0}
+kbd{font:11px var(--mono);padding:2px 5px;border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;color:var(--muted)}
+
+/* ================= Layout ================= */
+.app{height:100dvh;display:grid;grid-template-columns:var(--sidebar) minmax(0,1fr) var(--settings);transition:grid-template-columns var(--normal) var(--ease)}
+.app.hide-history{grid-template-columns:0 minmax(0,1fr) var(--settings)}
+.app.hide-settings{grid-template-columns:var(--sidebar) minmax(0,1fr) 0}
+.app.hide-history.hide-settings{grid-template-columns:0 minmax(0,1fr) 0}
+.sidebar,.settings{min-width:0;background:var(--surface);overflow:hidden;position:relative;z-index:20}
+.sidebar{border-right:1px solid var(--border);display:flex;flex-direction:column}
+.settings{border-left:1px solid var(--border);overflow-y:auto}
+.side-head,.settings-head{height:var(--header);padding:0 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);flex:none}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.03em;font-size:17px;flex:1}
+.logo{width:31px;height:31px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#45d4c1);display:grid;place-items:center;color:white;box-shadow:0 5px 20px var(--accent-soft)}
+.new-chat{margin:14px 14px 10px;width:calc(100% - 28px)}
+.search-wrap{padding:0 14px 10px;position:relative}
+.search-wrap input{padding-left:32px;font-size:12px}
+.search-wrap span{position:absolute;left:26px;top:10px;color:var(--faint)}
+.session-list{padding:4px 8px;overflow:auto;flex:1;contain:content}
+.session{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-radius:10px;margin:2px 0;color:var(--muted)}
+.session.active{background:var(--accent-soft);color:var(--text)}
+.session-open{min-width:0;text-align:left;background:none;border:0;padding:10px 8px 10px 11px}
+.session-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.session-date{font-size:10px;color:var(--faint)}
+.session-actions{display:none;padding-right:5px}
+.session:hover .session-actions,.session:focus-within .session-actions{display:flex}
+.session-actions button{width:27px;height:27px;border:0;background:none;color:var(--muted);border-radius:6px}
+.session-actions button:hover{background:var(--surface-3);color:var(--text)}
+.usage{padding:12px 14px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
+.usage-row{display:flex;justify-content:space-between;margin:3px 0}
+.main{min-width:0;display:flex;flex-direction:column;position:relative;container-type:inline-size}
+.chat-header{height:var(--header);position:absolute;inset:0 0 auto;z-index:12;display:flex;align-items:center;gap:9px;padding:0 20px;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid transparent;transition:transform var(--normal) var(--ease),border var(--fast)}
+.chat-header.scrolled{border-color:var(--border)}
+.chat-header.hide{transform:translateY(-100%)}
+.mobile-only{display:none}
+.chat-heading{min-width:0;flex:1}
+.chat-heading h1{font-size:14px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-heading p{font-size:11px;color:var(--muted);margin:1px 0 0}
+.model-pill{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--border);border-radius:20px;padding:5px 10px;font-size:11px;color:var(--muted);background:var(--surface)}
+.messages{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:86px max(22px,calc((100% - 880px)/2)) 190px;scroll-behavior:smooth}
+.empty{min-height:60vh;display:grid;place-content:center;text-align:center;padding:30px}
+.empty-logo{width:62px;height:62px;border-radius:20px;margin:0 auto 22px;background:linear-gradient(135deg,var(--accent),#43d2bd);display:grid;place-items:center;font-size:27px;color:white;box-shadow:0 15px 45px var(--accent-soft)}
+.empty h2{font-size:27px;letter-spacing:-.04em;margin:0 0 9px}
+.empty p{color:var(--muted);margin:0 auto 25px;max-width:460px}
+.suggestions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.suggestions button{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 13px;color:var(--muted)}
+.suggestions button:hover{color:var(--text);border-color:var(--accent);transform:translateY(-1px)}
+.message{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;margin:0 0 28px;animation:message-in .3s var(--ease)}
+@keyframes message-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.avatar{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:12px;font-weight:750;background:var(--surface-2);border:1px solid var(--border);color:var(--muted)}
+.message.user .avatar{background:var(--accent-soft);color:var(--accent-2)}
+.bubble{min-width:0;position:relative}
+.message.user .bubble{background:var(--user);padding:12px 15px;border-radius:4px 16px 16px 16px;width:fit-content;max-width:100%}
+.message-meta{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--faint);margin:0 0 5px}
+.message.user .message-meta{display:none}
+.prose{overflow-wrap:anywhere;line-height:1.72;font-size:14px}
+.prose>:first-child{margin-top:0}.prose>:last-child{margin-bottom:0}
+.prose p{margin:.55em 0}.prose h1,.prose h2,.prose h3{line-height:1.3;margin:1.2em 0 .5em}
+.prose h1{font-size:1.45em}.prose h2{font-size:1.25em}.prose h3{font-size:1.1em}
+.prose ul,.prose ol{padding-left:1.5em}.prose blockquote{border-left:3px solid var(--accent);padding-left:13px;color:var(--muted);margin-left:0}
+.prose table{border-collapse:collapse;display:block;overflow:auto;max-width:100%}
+.prose th,.prose td{border:1px solid var(--border);padding:7px 10px}
+.prose code{font:12px/1.6 var(--mono);background:var(--surface-2);border:1px solid var(--border);border-radius:5px;padding:2px 5px}
+.code-wrap{margin:12px 0;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface)}
+.code-head{display:flex;justify-content:space-between;padding:6px 10px;background:var(--surface-2);font:10px var(--mono);color:var(--muted)}
+.code-head button{border:0;background:none;color:var(--muted)}
+.prose pre{margin:0;padding:14px;overflow:auto;background:transparent}
+.prose pre code{padding:0;border:0;background:none;font-size:12px}
+.msg-actions{display:flex;gap:2px;opacity:0;transition:opacity var(--fast);margin-top:5px}
+.message:hover .msg-actions,.msg-actions:focus-within{opacity:1}
+.msg-actions button{font-size:11px;border:0;background:none;color:var(--faint);padding:5px 7px;border-radius:6px}
+.msg-actions button:hover{background:var(--surface-2);color:var(--text)}
+.attachment-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.attachment-chip{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:5px 8px;font-size:11px;color:var(--muted)}
+.msg-image{max-width:280px;max-height:260px;border-radius:12px;display:block;margin:7px 0;cursor:zoom-in;object-fit:cover}
+.cursor::after{content:"";display:inline-block;width:7px;height:16px;background:var(--accent);margin-left:3px;vertical-align:-2px;animation:blink .85s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.skeleton{height:12px;width:180px;border-radius:8px;background:linear-gradient(90deg,var(--surface-2),var(--surface-3),var(--surface-2));background-size:200%;animation:shimmer 1.2s infinite}
+@keyframes shimmer{to{background-position:-200%}}
+.latest{position:absolute;z-index:14;bottom:156px;left:50%;transform:translateX(-50%);border:1px solid var(--border);background:var(--surface);box-shadow:var(--shadow-sm);border-radius:30px;padding:7px 13px;font-size:12px}
+
+/* ================= Composer ================= */
+.composer-area{position:absolute;z-index:11;bottom:0;left:0;right:0;padding:30px max(18px,calc((100% - 880px)/2)) 14px;background:linear-gradient(transparent,var(--bg) 26%)}
+.composer{background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);transition:border var(--fast),box-shadow var(--fast)}
+.composer:focus-within{border-color:var(--accent);box-shadow:0 12px 50px var(--accent-soft)}
+.composer.dragging{border-color:var(--accent);background:var(--accent-soft)}
+.pending-files{display:flex;gap:8px;overflow-x:auto;padding:10px 12px 0}
+.pending{position:relative;display:flex;align-items:center;gap:7px;max-width:200px;border:1px solid var(--border);background:var(--surface-2);border-radius:10px;padding:6px 8px;font-size:11px}
+.pending img{width:34px;height:34px;object-fit:cover;border-radius:6px}
+.pending span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pending button{border:0;background:var(--surface-3);border-radius:50%;width:20px;height:20px;flex:none}
+#prompt{border:0;background:transparent;box-shadow:none;resize:none;min-height:48px;max-height:180px;padding:14px 15px 5px;line-height:1.55}
+#prompt:focus{box-shadow:none}
+.composer-bottom{display:flex;align-items:center;padding:5px 8px 8px;gap:6px}
+.composer-bottom .hint{flex:1;padding-left:5px}
+.send{width:38px;height:38px;border-radius:11px;border:0;background:var(--accent);color:white;display:grid;place-items:center}
+.send.stop{background:var(--danger)}
+.disclaimer{text-align:center;color:var(--faint);font-size:10px;margin-top:7px}
+
+/* ================= Settings ================= */
+.settings-body{padding:16px}
+.settings-head h2{font-size:14px;margin:0;flex:1}
+details.group{border-bottom:1px solid var(--border);padding:3px 0 12px;margin-bottom:12px}
+details.group summary{cursor:pointer;font-size:12px;font-weight:700;padding:10px 0;list-style:none;display:flex;justify-content:space-between}
+details.group summary::after{content:"＋";color:var(--faint)}
+details.group[open] summary::after{content:"−"}
+.param{margin:0 0 15px}
+.param-label{display:flex;align-items:center;margin-bottom:6px;font-size:12px;color:var(--muted)}
+.param-label label{flex:1}
+.param-label input{width:70px;padding:4px 6px;text-align:right;font:11px var(--mono)}
+.param-label button{border:0;background:none;color:var(--faint);padding:3px}
+.param input[type=range]{width:100%;accent-color:var(--accent;height:4px)}
+.switch-row{display:flex;align-items:center;justify-content:space-between;margin:12px 0;font-size:12px;color:var(--muted)}
+.switch{appearance:none;width:36px;height:21px;border-radius:20px;background:var(--surface-3);position:relative;transition:background var(--fast);cursor:pointer}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;background:white;border-radius:50%;transition:transform var(--fast);box-shadow:var(--shadow-sm)}
+.switch:checked{background:var(--accent)}
+.switch:checked::after{transform:translateX(15px)}
+.model-description{font-size:11px;color:var(--muted);background:var(--surface-2);padding:8px;border-radius:8px;min-height:32px}
+
+/* ================= Overlays ================= */
+.toast-stack{position:fixed;z-index:100;right:18px;bottom:18px;display:grid;gap:9px;max-width:min(390px,calc(100vw - 36px))}
+.toast{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:12px;box-shadow:var(--shadow);padding:12px 14px;animation:toast-in .25s var(--ease);display:flex;align-items:center;gap:10px;font-size:12px}
+.toast.error{border-left-color:var(--danger)}.toast.success{border-left-color:var(--success)}
+.toast button{border:0;background:var(--accent-soft);color:var(--accent-2);padding:5px 8px;border-radius:6px}
+@keyframes toast-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(5px);z-index:60;display:grid;place-items:start center;padding:12vh 18px 18px;animation:fade .15s}
+@keyframes fade{from{opacity:0}}
+.dialog{width:min(520px,100%);max-height:75vh;background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.dialog-head{display:flex;align-items:center;padding:13px 15px;border-bottom:1px solid var(--border)}
+.dialog-head strong{flex:1}
+.dialog-body{padding:15px;overflow:auto;max-height:60vh}
+.command-list{padding:6px;overflow:auto;max-height:52vh}
+.command{width:100%;border:0;background:none;display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;text-align:left;color:var(--muted)}
+.command.selected,.command:hover{background:var(--accent-soft);color:var(--text)}
+.command small{margin-left:auto;color:var(--faint)}
+.lightbox{padding:20px;place-items:center}
+.lightbox img{max-width:95vw;max-height:90vh;border-radius:12px;box-shadow:var(--shadow)}
+.scrim{display:none}
+
+@container (max-width:560px){
+  .message{grid-template-columns:28px minmax(0,1fr);gap:8px}
+  .avatar{width:27px;height:27px;border-radius:8px}
+  .messages{padding-left:12px;padding-right:12px}
+}
+@media(max-width:1180px){
+  .app,.app.hide-history{grid-template-columns:var(--sidebar) minmax(0,1fr) 0}
+  .settings{position:fixed;right:0;top:0;bottom:0;width:min(var(--settings),92vw);transform:translateX(105%);transition:transform var(--normal) var(--ease);box-shadow:var(--shadow);z-index:45}
+  .app.settings-open .settings{transform:none}
+  .app.settings-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:40}
+}
+@media(max-width:800px){
+  .app,.app.hide-settings,.app.hide-history,.app.hide-history.hide-settings{grid-template-columns:0 minmax(0,1fr) 0}
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:min(var(--sidebar),88vw);transform:translateX(-105%);transition:transform var(--normal) var(--ease);z-index:45;box-shadow:var(--shadow)}
+  .app.history-open .sidebar{transform:none}
+  .app.history-open .scrim,.app.settings-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:40}
+  .mobile-only{display:inline-grid}
+  .desktop-settings{display:none}
+  .chat-header{padding:0 10px}
+  .model-pill{display:none}
+}
+@media(max-width:520px){
+  .messages{padding-top:74px;padding-bottom:175px}
+  .composer-area{padding-left:9px;padding-right:9px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  .composer-bottom .hint{display:none}
+  .empty h2{font-size:23px}
+  .disclaimer{display:none}
+  .msg-actions{opacity:1}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media print{
+  body{overflow:visible;background:white;color:black}.app{display:block;height:auto}
+  .sidebar,.settings,.chat-header,.composer-area,.msg-actions,.latest{display:none!important}
+  .messages{position:static;overflow:visible;padding:20px}.message{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar" aria-label="チャット履歴">
+    <div class="side-head">
+      <div class="brand"><span class="logo">N</span>NIM Studio</div>
+      <button class="icon-btn mobile-only" data-close-panels aria-label="履歴を閉じる">×</button>
+    </div>
+    <button class="btn primary new-chat" id="newChat">＋ 新しいチャット</button>
+    <div class="search-wrap"><span>⌕</span><input class="input" id="historySearch" placeholder="履歴を検索" aria-label="履歴を検索"></div>
+    <div class="session-list" id="sessionList" role="listbox" aria-label="会話一覧" tabindex="0"></div>
+    <div class="usage">
+      <div class="usage-row"><span>推定トークン</span><strong id="tokenUsage">0</strong></div>
+      <div class="usage-row"><span>概算コスト</span><strong id="costUsage">\$0.0000</strong></div>
+      <div style="display:flex;gap:6px;margin-top:9px">
+        <button class="btn" id="exportBtn" style="flex:1;padding:6px">エクスポート</button>
+        <button class="btn" id="importBtn" style="flex:1;padding:6px">インポート</button>
+      </div>
+      <input type="file" id="importFile" accept=".json" hidden>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="chat-header" id="chatHeader">
+      <button class="icon-btn mobile-only" id="openHistory" aria-label="履歴を開く">☰</button>
+      <div class="chat-heading">
+        <h1 id="chatTitle">新しいチャット</h1>
+        <p>NVIDIA NIM · ブラウザ内で完結</p>
+      </div>
+      <span class="model-pill" id="modelPill"></span>
+      <button class="icon-btn" id="scrollTop" title="先頭へ" aria-label="先頭へ">↑</button>
+      <button class="icon-btn" id="openSettings" aria-label="設定を開く">⚙</button>
+    </header>
+
+    <div class="messages" id="messages" aria-live="off" aria-label="チャットメッセージ"></div>
+    <button class="latest hidden" id="latest">↓ 新しいメッセージがあります</button>
+
+    <div class="composer-area">
+      <div class="composer" id="dropZone">
+        <div class="pending-files" id="pendingFiles"></div>
+        <label for="prompt" class="sr-only">メッセージ</label>
+        <textarea id="prompt" rows="1" placeholder="NIMにメッセージを送信…" aria-label="メッセージ"></textarea>
+        <div class="composer-bottom">
+          <button class="icon-btn" id="attachBtn" title="ファイルを添付" aria-label="ファイルを添付">📎</button>
+          <input id="fileInput" type="file" multiple accept="image/*,.txt,.md,.json,.csv,.js,.ts,.py,.pdf" hidden>
+          <span class="hint"><kbd>⌘/Ctrl Enter</kbd> 送信 · <kbd>Shift Enter</kbd> 改行</span>
+          <span class="hint" id="contextEstimate"></span>
+          <button class="send" id="sendBtn" aria-label="送信">↑</button>
+        </div>
+      </div>
+      <div class="disclaimer">生成内容は誤りを含むことがあります。設定と履歴はこのブラウザにのみ保存されます。</div>
+    </div>
+  </main>
+
+  <aside class="settings" id="settings" aria-label="設定">
+    <div class="settings-head">
+      <h2>設定</h2>
+      <button class="icon-btn" data-close-panels aria-label="設定を閉じる">×</button>
+    </div>
+    <div class="settings-body">
+      <details class="group" open>
+        <summary>接続</summary>
+        <div class="warn">APIキーは暗号化されず、このブラウザのlocalStorageに平文保存されます。共有PCでは保存しないでください。</div>
+        <div class="field" style="margin-top:12px">
+          <label for="apiKey">NVIDIA APIキー</label>
+          <input class="input" id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="nvapi-…">
+        </div>
+        <div class="field">
+          <label for="baseUrl">OpenAI互換エンドポイント</label>
+          <input class="input" id="baseUrl" spellcheck="false" placeholder="https://integrate.api.nvidia.com/v1">
+        </div>
+        <div class="field">
+          <label for="model">モデル（検索・カスタム入力可）</label>
+          <input class="input" id="model" list="modelOptions" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off">
+          <datalist id="modelOptions"></datalist>
+          <div class="model-description" id="modelDescription"></div>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary>システムプロンプト</summary>
+        <div class="field">
+          <label for="systemPreset">プリセット</label>
+          <select id="systemPreset">
+            <option value="">カスタム</option>
+            <option value="coding">コーディング</option>
+            <option value="translate">翻訳</option>
+            <option value="summary">要約</option>
+            <option value="concise">簡潔な回答</option>
+          </select>
+        </div>
+        <textarea id="systemPrompt" rows="5" placeholder="アシスタントの振る舞いを指定…"></textarea>
+      </details>
+
+      <details class="group" open>
+        <summary>生成パラメータ</summary>
+        <div id="params"></div>
+        <div class="field">
+          <label for="reasoning">Reasoning effort</label>
+          <select id="reasoning">
+            <option value="">指定しない</option>
+            <option value="low">low</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+          </select>
+        </div>
+        <div class="field"><label for="seed">Seed（空欄で指定しない）</label><input class="input" id="seed" type="number" step="1"></div>
+        <div class="field"><label for="stop">Stop（改行区切り）</label><textarea id="stop" rows="2"></textarea></div>
+        <div class="switch-row"><label for="stream">ストリーミング</label><input class="switch" id="stream" type="checkbox"></div>
+      </details>
+
+      <details class="group">
+        <summary>添付ファイル</summary>
+        <div class="switch-row"><label for="compressImages">画像をリサイズ・圧縮</label><input class="switch" id="compressImages" type="checkbox"></div>
+        <p class="hint">画像は長辺1568px・JPEG品質0.84で圧縮。PDFはテキスト抽出します。履歴容量を節約するため、添付を含む会話は大きくなります。</p>
+      </details>
+
+      <details class="group">
+        <summary>表示・データ</summary>
+        <div class="field"><label for="theme">テーマ</label><select id="theme"><option value="system">システム</option><option value="dark">ダーク</option><option value="light">ライト</option></select></div>
+        <button class="btn" id="savePromptPreset" style="width:100%;margin-bottom:8px">現在のシステムプロンプトをプリセット保存</button>
+        <button class="btn danger" id="clearAll" style="width:100%">全会話と設定を削除</button>
+      </details>
+    </div>
+  </aside>
+  <div class="scrim" data-close-panels></div>
+</div>
+<div class="toast-stack" id="toasts" aria-live="polite"></div>
+<div id="modalRoot"></div>
+<div class="sr-only" id="srStatus" aria-live="polite"></div>
+
+<script type="module">
+/* ================================================================
+   NIM Studio — dependency-free core, lazy optional renderers
+   ================================================================ */
+const \$ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+const uid = () => crypto.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
+const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
+const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const debounce = (fn,ms=200) => {let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
+const debugEnabled = new URLSearchParams(location.search).get('debug')==='1' || localStorage.debug==='nim-chat:*';
+const debug = (...a) => debugEnabled && console.debug('[nim-chat]',...a);
+const STORE_KEY='nim-studio:db';
+const SCHEMA_VERSION=1;
+const MAX_SESSIONS=60, MAX_MESSAGES=300;
+
+const MODELS=[
+ {id:'meta/llama-3.3-70b-instruct',desc:'汎用・コーディング向けの高性能モデル',in:.35,out:.4},
+ {id:'meta/llama-3.1-405b-instruct',desc:'複雑な推論向け大規模モデル',in:2,out:2},
+ {id:'meta/llama-3.1-70b-instruct',desc:'性能と速度のバランスに優れる',in:.35,out:.4},
+ {id:'meta/llama-3.1-8b-instruct',desc:'高速・低コストな軽量モデル',in:.05,out:.05},
+ {id:'nvidia/llama-3.1-nemotron-70b-instruct',desc:'NVIDIA調整済み汎用モデル',in:.35,out:.4},
+ {id:'deepseek-ai/deepseek-r1',desc:'推論特化。reasoning_effortはモデル仕様を確認',in:.55,out:2.19},
+ {id:'qwen/qwen2.5-coder-32b-instruct',desc:'コード生成・編集向け',in:.2,out:.2},
+ {id:'mistralai/mixtral-8x22b-instruct-v0.1',desc:'多言語対応MoEモデル',in:.65,out:.65},
+ {id:'microsoft/phi-4-multimodal-instruct',desc:'画像を含むマルチモーダル入力向け',in:.2,out:.2}
+];
+const PRESETS={
+ coding:'あなたは熟練したソフトウェアエンジニアです。正確で保守性の高いコードを提示し、重要な設計判断と使い方を簡潔に説明してください。',
+ translate:'あなたはプロの翻訳者です。文脈、文体、専門用語を保ち、自然な訳文のみを提示してください。',
+ summary:'内容を正確に要約してください。重要な結論、数値、制約を漏らさず、箇条書きを中心に簡潔にまとめてください。',
+ concise:'簡潔かつ正確に回答してください。不要な前置きや繰り返しは避けてください。'
+};
+const DEFAULT_PARAMS={temperature:.7,top_p:1,max_tokens:2048,presence_penalty:0,frequency_penalty:0};
+const PARAM_DEFS=[
+ {key:'temperature',label:'Temperature',min:0,max:2,step:.01},
+ {key:'top_p',label:'Top P',min:0,max:1,step:.01},
+ {key:'max_tokens',label:'Max tokens',min:1,max:32768,step:1},
+ {key:'presence_penalty',label:'Presence penalty',min:-2,max:2,step:.01},
+ {key:'frequency_penalty',label:'Frequency penalty',min:-2,max:2,step:.01}
+];
+const defaults=()=>({
+ version:SCHEMA_VERSION,activeId:null,sessions:[],
+ settings:{apiKey:'',baseUrl:'https://integrate.api.nvidia.com/v1',model:MODELS[0].id,
+ system:'',params:{...DEFAULT_PARAMS},reasoning:'',seed:'',stop:'',stream:true,
+ compressImages:true,theme:'system',customPresets:{}}
+});
+let db=loadDB(), controller=null, streaming=false, pending=[], autoScroll=true, modalClose=null;
+let activeRequest=null, lastRenderText='';
+const libs={};
+
+function migrate(raw){
+ const fresh=defaults();
+ if(!raw || typeof raw!=='object')return fresh;
+ // Future schema migrations: if(raw.version===1){...}
+ return {
+  ...fresh,...raw,version:SCHEMA_VERSION,
+  settings:{...fresh.settings,...raw.settings,params:{...DEFAULT_PARAMS,...raw.settings?.params},customPresets:raw.settings?.customPresets||{}},
+  sessions:Array.isArray(raw.sessions)?raw.sessions.filter(s=>s&&Array.isArray(s.messages)):[]
+ };
+}
+function loadDB(){try{return migrate(JSON.parse(localStorage.getItem(STORE_KEY)))}catch(e){debug('load',e);return defaults()}}
+function persist(showError=true){
+ try{
+  db.sessions.sort((a,b)=>b.updatedAt-a.updatedAt);
+  if(db.sessions.length>MAX_SESSIONS)db.sessions.length=MAX_SESSIONS;
+  localStorage.setItem(STORE_KEY,JSON.stringify(db));
+ }catch(e){
+  console.error(e);
+  // Preserve the active session; discard oldest sessions on quota errors.
+  if(db.sessions.length>3){
+   const active=current();
+   db.sessions=db.sessions.filter(s=>s===active).concat(db.sessions.filter(s=>s!==active).slice(0,2));
+   try{localStorage.setItem(STORE_KEY,JSON.stringify(db));toast('容量不足のため古い履歴を整理しました','error');return}catch{}
+  }
+  if(showError)toast('保存容量を超えました。画像付き履歴を削除・エクスポートしてください。','error');
+ }
+}
+const saveSoon=debounce(()=>persist(),180);
+function current(){return db.sessions.find(s=>s.id===db.activeId)}
+function createSession(activate=true){
+ const s={id:uid(),title:'新しいチャット',createdAt:Date.now(),updatedAt:Date.now(),messages:[],usage:{input:0,output:0}};
+ db.sessions.unshift(s);if(activate)db.activeId=s.id;persist();return s;
+}
+function ensureSession(){return current()||createSession()}
+function estimate(text=''){
+ let ascii=0,other=0;for(const c of String(text)){if(c.charCodeAt(0)<128)ascii++;else other++}
+ return Math.ceil(ascii/4+other*.85);
+}
+function formatDate(ts){
+ const d=new Date(ts),today=new Date();
+ return d.toDateString()===today.toDateString()?d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('ja-JP',{month:'short',day:'numeric'});
+}
+function modelInfo(){return MODELS.find(m=>m.id===db.settings.model)}
+
+/* ============================ Toasts / dialogs ============================ */
+function toast(message,type='',action=null,ms=4500){
+ const el=document.createElement('div');el.className='toast '+type;
+ const span=document.createElement('span');span.textContent=message;el.append(span);
+ if(action){const b=document.createElement('button');b.textContent=action.label;b.onclick=()=>{action.run();el.remove()};el.append(b)}
+ $('#toasts').append(el);setTimeout(()=>el.remove(),ms);
+}
+function closeModal(){if(modalClose){const fn=modalClose;modalClose=null;fn()}}
+function openDialog({title='',content='',onOpen=null}){
+ closeModal();
+ const previous=document.activeElement,root=$('#modalRoot');
+ const overlay=document.createElement('div');overlay.className='overlay';
+ overlay.innerHTML=`<section class="dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+ <div class="dialog-head"><strong>${esc(title)}</strong><button class="icon-btn" data-modal-close aria-label="閉じる">×</button></div>
+ <div class="dialog-body"></div></section>`;
+ const body=$('.dialog-body',overlay);
+ if(typeof content==='string')body.innerHTML=content;else body.append(content);
+ root.append(overlay);
+ const close=()=>{overlay.remove();previous?.focus()};
+ modalClose=close;
+ overlay.addEventListener('click',e=>{if(e.target===overlay||e.target.closest('[data-modal-close]'))close()});
+ overlay.addEventListener('keydown',e=>{
+  if(e.key!=='Tab')return;
+  const f=$$('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])',overlay).filter(x=>!x.disabled);
+  if(!f.length)return;
+  if(e.shiftKey&&document.activeElement===f[0]){e.preventDefault();f.at(-1).focus()}
+  else if(!e.shiftKey&&document.activeElement===f.at(-1)){e.preventDefault();f[0].focus()}
+ });
+ setTimeout(()=>($('input,textarea,select,button',body)||$('[data-modal-close]',overlay)).focus(),20);
+ onOpen?.(body,close);return close;
+}
+function confirmDialog(title,text,onYes){
+ openDialog({title,content:`<p>${esc(text)}</p><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-modal-close>キャンセル</button><button class="btn danger" id="confirmYes">削除</button></div>`,
+ onOpen:(body,close)=>$('#confirmYes',body).onclick=()=>{close();onYes()}});
+}
+
+/* ============================ Lazy markdown ============================ */
+async function markdown(text){
+ try{
+  if(!libs.marked){
+   const [{marked},{default:purify}]=await Promise.all([
+    import('https://cdn.jsdelivr.net/npm/marked@12.0.2/lib/marked.esm.js'),
+    import('https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.es.mjs')
+   ]);
+   marked.setOptions({breaks:true,gfm:true});libs.marked=marked;libs.purify=purify;
+  }
+  const math=[];
+  let source=text.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,(m,block,inline)=>{
+   const token=`@@MATH${math.length}@@`;math.push({token,tex:block||inline,display:!!block});return token;
+  });
+  let html=libs.purify.sanitize(libs.marked.parse(source),{USE_PROFILES:{html:true}});
+  if(math.length){
+   try{
+    libs.katex??=(await import('https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.mjs')).default;
+    for(const m of math)html=html.replaceAll(m.token,libs.katex.renderToString(m.tex,{displayMode:m.display,throwOnError:false}));
+   }catch{}
+  }
+  return html;
+ }catch(e){debug('markdown',e);return esc(text).replace(/\n/g,'<br>')}
+}
+async function enhanceCode(container){
+ $$('.prose pre',container).forEach(pre=>{
+  if(pre.closest('.code-wrap'))return;
+  const code=$('code',pre),lang=[...(code?.classList||[])].find(x=>x.startsWith('language-'))?.slice(9)||'code';
+  const wrap=document.createElement('div');wrap.className='code-wrap';
+  pre.before(wrap);wrap.innerHTML=`<div class="code-head"><span>${esc(lang)}</span><button type="button">コピー</button></div>`;
+  wrap.append(pre);
+  $('.code-head button',wrap).onclick=()=>copyText(code?.textContent||'');
+ });
+ try{
+  libs.hljs??=(await import('https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/+esm')).default;
+  $$('pre code',container).forEach(el=>{if(!el.dataset.highlighted)libs.hljs.highlightElement(el)});
+ }catch{}
+}
+async function setMarkdown(el,text){
+ const stamp=String(Date.now()+Math.random());el.dataset.stamp=stamp;
+ const html=await markdown(text);
+ if(el.dataset.stamp!==stamp)return;
+ el.innerHTML=html;enhanceCode(el);
+}
+async function copyText(text){try{await navigator.clipboard.writeText(text);toast('コピーしました','success')}catch{toast('コピーできませんでした','error')}}
+
+/* ============================ History UI ============================ */
+function renderSessions(){
+ const q=$('#historySearch').value.trim().toLowerCase(),list=$('#sessionList');
+ list.textContent='';
+ db.sessions.filter(s=>!q||s.title.toLowerCase().includes(q)||s.messages.some(m=>m.content.toLowerCase().includes(q))).forEach(s=>{
+  const row=document.createElement('div');row.className='session'+(s.id===db.activeId?' active':'');row.setAttribute('role','option');row.setAttribute('aria-selected',s.id===db.activeId);
+  row.innerHTML=`<button class="session-open" data-open="${s.id}"><span class="session-title">${esc(s.title)}</span><span class="session-date">${formatDate(s.updatedAt)} · ${s.messages.length}</span></button>
+  <span class="session-actions"><button data-rename="${s.id}" title="リネーム">✎</button><button data-delete="${s.id}" title="削除">×</button></span>`;
+  list.append(row);
+ });
+ if(!list.children.length)list.innerHTML='<p class="hint" style="padding:15px">会話が見つかりません</p>';
+ updateUsage();
+}
+function updateUsage(){
+ const all=db.sessions.reduce((a,s)=>({input:a.input+(s.usage?.input||0),output:a.output+(s.usage?.output||0)}),{input:0,output:0});
+ $('#tokenUsage').textContent=(all.input+all.output).toLocaleString();
+ const m=modelInfo(),cost=(all.input*(m?.in||0)+all.output*(m?.out||0))/1e6;
+ $('#costUsage').textContent='$'+cost.toFixed(4);
+}
+function switchSession(id){
+ if(streaming)abortGeneration();
+ db.activeId=id;pending=[];persist();renderAll();closePanels();
+}
+function renameSession(id){
+ const s=db.sessions.find(x=>x.id===id);if(!s)return;
+ openDialog({title:'会話名を変更',content:'<input class="input" id="renameInput" maxlength="100">',onOpen:(body,close)=>{
+  const input=$('#renameInput',body);input.value=s.title;input.select();
+  input.onkeydown=e=>{if(e.key==='Enter'){s.title=input.value.trim()||s.title;s.updatedAt=Date.now();persist();close();renderAll()}};
+ }});
+}
+function deleteSession(id){
+ const s=db.sessions.find(x=>x.id===id);if(!s)return;
+ confirmDialog('会話を削除',`「${s.title}」を削除しますか？`,()=>{
+  if(streaming&&id===db.activeId)abortGeneration();
+  db.sessions=db.sessions.filter(x=>x.id!==id);
+  if(db.activeId===id)db.activeId=db.sessions[0]?.id||null;
+  persist();renderAll();toast('会話を削除しました');
+ });
+}
+
+/* ============================ Message UI ============================ */
+function attachmentsHTML(m){
+ if(!m.attachments?.length)return '';
+ return `<div class="attachment-chips">${m.attachments.map(a=>a.dataUrl&&a.type.startsWith('image/')
+  ?`<img class="msg-image" src="${a.dataUrl}" alt="${esc(a.name)}" data-lightbox="${a.dataUrl}">`
+  :`<span class="attachment-chip">📄 ${esc(a.name)} · ${Math.ceil(a.size/1024)}KB</span>`).join('')}</div>`;
+}
+function messageElement(m,index){
+ const el=document.createElement('article');el.className='message '+m.role;el.dataset.id=m.id;
+ const label=m.role==='user'?'あなた':'NIM';
+ el.innerHTML=`<div class="avatar">${m.role==='user'?'YOU':'N'}</div><div class="bubble">
+ <div class="message-meta"><strong>${label}</strong><span>${formatDate(m.ts)}</span></div>
+ ${attachmentsHTML(m)}<div class="prose"></div>
+ <div class="msg-actions">
+  <button data-action="copy" data-index="${index}">コピー</button>
+  ${m.role==='assistant'?`<button data-action="regenerate" data-index="${index}">再生成</button>`:''}
+  <button data-action="branch" data-index="${index}">分岐</button>
+ </div></div>`;
+ const prose=$('.prose',el);
+ if(m.pending)prose.innerHTML='<div class="skeleton"></div>';
+ else if(m.streaming){prose.textContent=m.content;prose.classList.add('cursor')}
+ else setMarkdown(prose,m.content||'');
+ return el;
+}
+function renderMessages(){
+ const box=$('#messages'),s=current();box.textContent='';
+ if(!s?.messages.length){
+  box.innerHTML=`<div class="empty"><div class="empty-logo">N</div><h2>何を作りますか？</h2><p>NVIDIA NIMとストリーミングで会話できます。画像・PDF・テキストの添付にも対応しています。</p>
+  <div class="suggestions"><button>JavaScriptのコードをレビューして</button><button>このアイデアを箇条書きで整理して</button><button>英語に翻訳して</button></div></div>`;
+  $$('.suggestions button',box).forEach(b=>b.onclick=()=>{$('#prompt').value=b.textContent;$('#prompt').focus();autosize()});
+ }else s.messages.forEach((m,i)=>box.append(messageElement(m,i)));
+ $('#chatTitle').textContent=s?.title||'新しいチャット';
+ requestAnimationFrame(()=>{if(autoScroll)box.scrollTop=box.scrollHeight});
+ updateContextEstimate();
+}
+function updateStreamingMessage(){
+ const s=current(),m=s?.messages.at(-1),el=m&&$(`.message[data-id="${CSS.escape(m.id)}"] .prose`);
+ if(!el)return;
+ const now=performance.now();
+ if(now-lastRenderText<70)return;lastRenderText=now;
+ el.classList.add('cursor');el.textContent=m.content||'';
+ if(autoScroll)$('#messages').scrollTop=$('#messages').scrollHeight;
+}
+function nearBottom(){const b=$('#messages');return b.scrollHeight-b.scrollTop-b.clientHeight<110}
+function scrollLatest(){autoScroll=true;$('#latest').classList.add('hidden');$('#messages').scrollTo({top:$('#messages').scrollHeight,behavior:'smooth'})}
+
+/* ============================ Settings ============================ */
+function buildParams(){
+ $('#params').innerHTML=PARAM_DEFS.map(p=>`<div class="param" data-key="${p.key}">
+ <div class="param-label"><label for="range-${p.key}">${p.label}</label>
+ <input class="input" id="number-${p.key}" type="number" min="${p.min}" max="${p.max}" step="${p.step}" aria-label="${p.label}の数値">
+ <button data-reset="${p.key}" title="既定値に戻す" aria-label="${p.label}をリセット">↺</button></div>
+ <input id="range-${p.key}" type="range" min="${p.min}" max="${p.max}" step="${p.step}"></div>`).join('');
+ PARAM_DEFS.forEach(p=>{
+  const range=$(`#range-${p.key}`),number=$(`#number-${p.key}`);
+  const change=v=>{v=clamp(Number(v),p.min,p.max);db.settings.params[p.key]=v;range.value=number.value=v;saveSoon();updateContextEstimate()};
+  range.oninput=()=>change(range.value);number.onchange=()=>change(number.value);
+  $(`[data-reset="${p.key}"]`).onclick=()=>change(DEFAULT_PARAMS[p.key]);
+ });
+}
+function syncSettings(){
+ const s=db.settings;
+ for(const [id,key] of [['apiKey','apiKey'],['baseUrl','baseUrl'],['model','model'],['systemPrompt','system'],['reasoning','reasoning'],['seed','seed'],['stop','stop'],['theme','theme']])$('#'+id).value=s[key]??'';
+ $('#stream').checked=s.stream;$('#compressImages').checked=s.compressImages;
+ PARAM_DEFS.forEach(p=>{$(`#range-${p.key}`).value=s.params[p.key];$(`#number-${p.key}`).value=s.params[p.key]});
+ $('#modelOptions').innerHTML=MODELS.map(m=>`<option value="${esc(m.id)}">${esc(m.desc)}</option>`).join('');
+ $('#modelDescription').textContent=modelInfo()?.desc||'カスタムモデル。対応パラメータ・マルチモーダル仕様は提供元のドキュメントを確認してください。';
+ $('#modelPill').textContent=s.model;
+ applyTheme();
+ const presets=$('#systemPreset');
+ presets.innerHTML='<option value="">カスタム</option>'+Object.entries(PRESETS).map(([k])=>`<option value="${k}">${{coding:'コーディング',translate:'翻訳',summary:'要約',concise:'簡潔な回答'}[k]}</option>`).join('')+
+ Object.keys(s.customPresets).map(k=>`<option value="custom:${esc(k)}">${esc(k)}</option>`).join('');
+}
+function bindSetting(id,key,event='input',transform=v=>v){
+ $('#'+id).addEventListener(event,e=>{db.settings[key]=transform(e.target.type==='checkbox'?e.target.checked:e.target.value);saveSoon();
+ if(key==='model'){$('#modelPill').textContent=db.settings.model;$('#modelDescription').textContent=modelInfo()?.desc||'カスタムモデル';updateUsage()}
+ if(key==='theme')applyTheme();if(key==='system')$('#systemPreset').value='';updateContextEstimate()});
+}
+function applyTheme(){
+ const t=db.settings.theme;
+ if(t==='system')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;
+}
+
+/* ============================ Files ============================ */
+async function resizeImage(file){
+ const dataUrl=await readFile(file,'dataUrl');
+ if(!db.settings.compressImages||file.size<250_000)return dataUrl;
+ return new Promise(resolve=>{
+  const img=new Image();img.onload=()=>{
+   const scale=Math.min(1,1568/Math.max(img.width,img.height)),canvas=document.createElement('canvas');
+   canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
+   canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+   resolve(canvas.toDataURL('image/jpeg',.84));
+  };img.onerror=()=>resolve(dataUrl);img.src=dataUrl;
+ });
+}
+function readFile(file,mode='text'){
+ return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;mode==='dataUrl'?r.readAsDataURL(file):r.readAsText(file)});
+}
+async function extractPDF(file){
+ try{
+  if(!libs.pdf){
+   libs.pdf=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs');
+   libs.pdf.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
+  }
+  const bytes=await file.arrayBuffer(),pdf=await libs.pdf.getDocument({data:bytes}).promise,pages=[];
+  for(let i=1;i<=Math.min(pdf.numPages,60);i++){
+   const page=await pdf.getPage(i),content=await page.getTextContent();
+   pages.push(`--- Page ${i} ---\n`+content.items.map(x=>x.str).join(' '));
+  }
+  return pages.join('\n\n').slice(0,250_000);
+ }catch(e){debug('pdf',e);throw new Error('PDFのテキスト抽出に失敗しました')}
+}
+async function addFiles(files){
+ for(const file of [...files]){
+  if(file.size>12*1024*1024){toast(`${file.name}: 12MB以下にしてください`,'error');continue}
+  try{
+   const a={id:uid(),name:file.name,type:file.type||'text/plain',size:file.size};
+   if(a.type.startsWith('image/')){a.kind='image';a.dataUrl=await resizeImage(file)}
+   else if(a.type==='application/pdf'||file.name.toLowerCase().endsWith('.pdf')){a.kind='text';a.text=await extractPDF(file)}
+   else{a.kind='text';a.text=(await readFile(file)).slice(0,250_000)}
+   pending.push(a);renderPending();toast(`${file.name} を添付しました`,'success',null,1800);
+  }catch(e){toast(`${file.name}: ${e.message}`,'error')}
+ }
+ updateContextEstimate();
+}
+function renderPending(){
+ $('#pendingFiles').innerHTML=pending.map(a=>`<div class="pending">${a.dataUrl?`<img src="${a.dataUrl}" alt="">`:'📄'}<span>${esc(a.name)}</span><button data-remove-file="${a.id}" aria-label="${esc(a.name)}を削除">×</button></div>`).join('');
+}
+
+/* ============================ API ============================ */
+function apiMessages(session,upto=null){
+ const list=upto==null?session.messages:session.messages.slice(0,upto);
+ const out=[];
+ if(db.settings.system.trim())out.push({role:'system',content:db.settings.system.trim()});
+ for(const m of list){
+  if(m.role!=='user'&&m.role!=='assistant')continue;
+  if(m.pending)continue;
+  let text=m.content;
+  const docs=m.attachments?.filter(a=>a.text)||[];
+  if(docs.length)text+='\n\n'+docs.map(a=>`<attached_file name="${a.name}">\n${a.text}\n</attached_file>`).join('\n\n');
+  const images=m.attachments?.filter(a=>a.dataUrl)||[];
+  if(m.role==='user'&&images.length)out.push({role:'user',content:[{type:'text',text},...images.map(a=>({type:'image_url',image_url:{url:a.dataUrl}}))]});
+  else out.push({role:m.role,content:text});
+ }
+ return out;
+}
+function requestBody(session,upto=null){
+ const s=db.settings,p=s.params;
+ const body={model:s.model,messages:apiMessages(session,upto),temperature:Number(p.temperature),top_p:Number(p.top_p),
+ max_tokens:Number(p.max_tokens),presence_penalty:Number(p.presence_penalty),frequency_penalty:Number(p.frequency_penalty),stream:s.stream};
+ if(s.reasoning)body.reasoning_effort=s.reasoning;
+ if(s.seed!=='')body.seed=Number(s.seed);
+ const stop=s.stop.split('\n').filter(Boolean);if(stop.length)body.stop=stop;
+ if(s.stream)body.stream_options={include_usage:true};
+ return body;
+}
+function endpoint(){
+ const base=db.settings.baseUrl.trim().replace(/\/+$/,'');
+ return base.endsWith('/chat/completions')?base:base+'/chat/completions';
+}
+function classifyError(status,text){
+ let detail=text;try{detail=JSON.parse(text)?.error?.message||JSON.parse(text)?.message||text}catch{}
+ if(status===401||status===403)return `認証に失敗しました。APIキーとアクセス権限を確認してください。\n${detail}`;
+ if(status===429)return `レート制限です。しばらく待って再試行してください。\n${detail}`;
+ if(status===413)return `リクエストが大きすぎます。画像や添付テキストを減らしてください。\n${detail}`;
+ if(status===400&&/context|token|length/i.test(detail))return `コンテキスト長を超えています。履歴を分岐するか、max_tokens・添付を減らしてください。\n${detail}`;
+ if(status===400&&/reasoning|parameter|unsupported/i.test(detail))return `モデルがパラメータに非対応の可能性があります。reasoning_effort等を未指定にしてください。\n${detail}`;
+ return `APIエラー (${status||'network'}): ${detail||'接続できませんでした。CORS・ネットワーク・エンドポイントを確認してください。'}`;
+}
+async function generate(upto=null){
+ if(streaming)return;
+ if(!db.settings.apiKey.trim()){toast('設定パネルでAPIキーを入力してください','error');openPanel('settings');return}
+ const s=ensureSession();
+ if(upto==null)s.messages.push({id:uid(),role:'assistant',content:'',ts:Date.now(),pending:true,streaming:true});
+ else{const a={id:uid(),role:'assistant',content:'',ts:Date.now(),pending:true,streaming:true};s.messages.splice(upto,0,a)}
+ autoScroll=true;setStreaming(true);renderMessages();saveSoon();
+ const body=requestBody(s,upto==null?s.messages.length-1:
